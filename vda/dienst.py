@@ -1,0 +1,132 @@
+"""Alles ohne Fenster: Bild erzeugen, Bildbefehl verbessern, Galerie."""
+
+import base64
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import httpx
+import keyring
+
+EINSTELLUNG = Path.home() / ".config" / "visual-death-art" / "adresse"
+GALERIE = Path.home() / "Bilder" / "VisualDeathArt"
+
+STILE = {
+    "Ohne Stil": "",
+    "Tux-Abenteuer": "cinematic 3D animation movie still, warm torch light, rich details, adventurous mood",
+    "Neon Orange/Blau": "dark futuristic scene, neon orange and electric blue rim light, glossy, high contrast",
+    "Comic": "bold comic book illustration, thick ink outlines, flat vivid colors, halftone shading",
+    "Fotorealistisch": "photorealistic, 35mm photography, natural light, shallow depth of field",
+    "Ölgemälde": "classical oil painting, visible brush strokes, dramatic chiaroscuro",
+    "Pixel-Art": "detailed 16-bit pixel art, crisp pixels, limited palette",
+}
+FORMATE = {"16:9 Breitbild": (1280, 720), "1:1 Quadrat": (1024, 1024), "9:16 Handy": (720, 1280), "4:3 Klassisch": (1152, 864)}
+MODELLE = {"Schnell (viele Bilder am Tag)": "schnell", "Fein (nur wenige am Tag)": "fein"}
+
+ANWEISUNG = (
+    "Du formulierst Bildbefehle für den Bildgenerator FLUX. Mache aus der Idee EINEN englischen Bildbefehl "
+    "mit höchstens 90 Wörtern: Motiv, Umgebung, Bildaufbau, Licht, Stil. Keine Schrift im Bild verlangen, "
+    "außer die Idee nennt ausdrücklich Text. Antworte nur mit dem Bildbefehl."
+)
+
+
+class Fehler(Exception):
+    pass
+
+
+def adresse() -> str:
+    """Adresse des eigenen Workers: Umgebungsvariable VDA_ADRESSE, sonst die Einstellungsdatei."""
+    wert = os.environ.get("VDA_ADRESSE", "")
+    if not wert and EINSTELLUNG.is_file():
+        wert = EINSTELLUNG.read_text(encoding="utf-8")
+    wert = wert.strip()
+    if not wert.startswith("https://"):
+        raise Fehler(f"Es fehlt die https-Adresse deines Workers ({EINSTELLUNG}).")
+    return wert
+
+
+def befehl(idee: str, stil: str) -> str:
+    teile = [idee.strip().rstrip("."), STILE.get(stil, "")]
+    return ". ".join(t for t in teile if t)
+
+
+def verbessern(idee: str) -> tuple[str, str]:
+    """Erst Claude Code (Abo), sonst das lokale Ollama. Gibt (Befehl, Quelle) zurück."""
+    if shutil.which("claude"):
+        try:
+            r = subprocess.run(["claude", "-p", "--model", "haiku", "--tools", "", "--system-prompt", ANWEISUNG],
+                               input=idee, capture_output=True, text=True, timeout=90, cwd=Path.home())
+            if r.returncode == 0 and r.stdout.strip():
+                return r.stdout.strip().strip('"'), "Claude Code"
+        except subprocess.TimeoutExpired:
+            pass
+    try:
+        r = httpx.post("http://127.0.0.1:11434/api/generate", timeout=180,
+                       json={"model": "gemma3:4b", "system": ANWEISUNG, "prompt": idee, "stream": False})
+        r.raise_for_status()
+        return r.json()["response"].strip().strip('"'), "Ollama"
+    except (httpx.HTTPError, KeyError) as e:
+        raise Fehler(f"Weder Claude Code noch Ollama haben geantwortet ({type(e).__name__}).") from e
+
+
+def vorlage_laden(pfad: Path) -> str:
+    """Referenzbild auf höchstens 512 px verkleinern (Vorgabe von FLUX.2), als base64-PNG."""
+    from PySide6.QtCore import QBuffer, QIODevice, Qt
+    from PySide6.QtGui import QImage
+
+    bild = QImage(str(pfad))
+    if bild.isNull():
+        raise Fehler(f"Vorlage lässt sich nicht lesen: {pfad.name}")
+    if max(bild.width(), bild.height()) > 511:
+        bild = bild.scaled(511, 511, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    puffer = QBuffer()
+    puffer.open(QIODevice.WriteOnly)
+    bild.save(puffer, "PNG")
+    return base64.b64encode(bytes(puffer.data())).decode()
+
+
+def erzeugen(prompt: str, breite: int, hoehe: int, modell: str, seed: int, vorlagen: list[str]) -> bytes:
+    token = keyring.get_password("visualdeathart", "bild-token")
+    if not token:
+        raise Fehler("Im Schlüsselbund fehlt das Token (visualdeathart / bild-token).")
+    ziel = adresse()
+    try:
+        r = httpx.post(ziel, headers={"Authorization": f"Bearer {token}", "User-Agent": "VisualDeathArt"}, timeout=240,
+                       json={"prompt": prompt, "breite": breite, "hoehe": hoehe, "modell": modell,
+                             "seed": seed, "vorlagen": vorlagen})
+        daten = r.json()
+    except (httpx.HTTPError, ValueError) as e:
+        raise Fehler(f"Der Bild-Dienst ist nicht erreichbar ({type(e).__name__}).") from e
+    if "bild" not in daten:
+        raise Fehler(f"Kein Bild erhalten: {daten.get('fehler', r.status_code)}")
+    return base64.b64decode(daten["bild"])
+
+
+def speichern(bild: bytes, angaben: dict, ordner: Path = GALERIE) -> Path:
+    ordner.mkdir(parents=True, exist_ok=True)
+    stamm = time.strftime("%Y-%m-%d_%H%M%S")
+    pfad, n = ordner / f"{stamm}.jpg", 1
+    while pfad.exists():
+        n += 1
+        pfad = ordner / f"{stamm}_{n}.jpg"
+    pfad.write_bytes(bild)
+    angaben_schreiben(pfad, angaben)
+    return pfad
+
+
+def angaben_schreiben(pfad: Path, angaben: dict) -> None:
+    pfad.with_suffix(".json").write_text(json.dumps(angaben, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def angaben(pfad: Path) -> dict:
+    try:
+        return json.loads(pfad.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def galerie(ordner: Path = GALERIE) -> list[Path]:
+    return sorted(ordner.glob("*.jpg"), reverse=True) if ordner.is_dir() else []
