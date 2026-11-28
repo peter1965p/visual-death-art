@@ -1,17 +1,48 @@
+<div align="center">
+
+<img src="vda/icon.png" width="128" alt="Wappen von Visual Death Art">
+
 # Visual Death Art
 
 **KI-Bilder für Linux: Idee eintippen, Befehl verbessern lassen, Bild erzeugen, Banner darüberlegen.**
 
 Schwester von [Visual Death Studio](https://github.com/peter1965p/visual-death-studio).
 
+[![Release](https://img.shields.io/github/v/release/peter1965p/visual-death-art?color=f5a623&label=Release)](https://github.com/peter1965p/visual-death-art/releases/latest)
+![Python](https://img.shields.io/badge/Python-3.12%2B-4c8dff)
+[![Lizenz](https://img.shields.io/badge/Lizenz-MIT-lightgrey)](LICENSE)
+
+</div>
+
 ![Visual Death Art](docs/fenster.png)
+
+## Installation
+
+<table align="center">
+<tr>
+<td align="center" width="300">
+<img src="docs/img/tux.svg" alt="Tux, der Linux-Pinguin" height="88"><br>
+<b>Linux</b><br>
+<sub>Arch · CachyOS · Ubuntu · Debian · Fedora …</sub><br><br>
+<a href="https://github.com/peter1965p/visual-death-art/releases/latest/download/VisualDeathArt-Linux.tar.gz"><img src="https://img.shields.io/badge/tar.gz-herunterladen-f5a623?style=for-the-badge" alt="tar.gz herunterladen"></a>
+</td>
+</tr>
+</table>
+
+```bash
+tar xzf VisualDeathArt-Linux.tar.gz
+cd VisualDeathArt && ./install.sh
+```
+
+Braucht Python 3.12 oder neuer und einen eigenen Cloudflare-Zugang (kostenloses Tageskontingent), siehe [Einrichten des Workers](#einrichten-des-workers).
+
 
 - Bilder: FLUX.2 klein auf Cloudflare Workers AI (eigener Worker in `worker/`, nur mit Token)
 - Befehl verbessern: Claude Code (Abo), sonst Ollama (`gemma3:4b`)
 - Banner wird lokal gezeichnet, die Schrift stimmt also immer
 - Galerie: `~/Bilder/VisualDeathArt` (Originalbild + Angaben als JSON)
 
-## Starten
+## Aus dem Quellcode starten
 
 ```bash
 python3 -m venv venv && venv/bin/pip install -r requirements.txt
