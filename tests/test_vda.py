@@ -50,3 +50,23 @@ def test_vorlage_wird_verkleinert(qapp, tmp_path):
     bild().save(str(p))
     klein = QImage.fromData(base64.b64decode(dienst.vorlage_laden(p)))
     assert max(klein.width(), klein.height()) <= 511
+
+
+def test_filter_wird_mit_anderer_nummer_wiederholt(monkeypatch):
+    import pytest
+
+    gesehen = []
+
+    def erzeugen(prompt, breite, hoehe, modell, seed, vorlagen):
+        gesehen.append(seed)
+        if len(gesehen) < 4:
+            raise dienst.Gefiltert("zu")
+        return b"bild"
+
+    monkeypatch.setattr(dienst, "erzeugen", erzeugen)
+    assert dienst.erzeugen_hartnaeckig("x", 1, 1, "schnell", 11, [], True) == (b"bild", gesehen[-1])
+    assert len(gesehen) == 4 and len(set(gesehen)) > 1
+    gesehen.clear()
+    with pytest.raises(dienst.Gefiltert, match="Nummer behalten"):
+        dienst.erzeugen_hartnaeckig("x", 1, 1, "schnell", 11, [], False)
+    assert gesehen == [11]

@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import random
 import shutil
 import subprocess
 import time
@@ -94,15 +95,22 @@ def verbessern(idee: str) -> tuple[str, str]:
         raise Fehler(f"Weder Claude Code noch Ollama haben geantwortet ({type(e).__name__}).") from e
 
 
+VERSUCHE = 5
+
+
 def erzeugen_hartnaeckig(prompt, breite, hoehe, modell, seed, vorlagen, neue_nummer: bool) -> tuple[bytes, int]:
-    """Der Filter schlägt manchmal zufällig an: einmal mit anderer Nummer wiederholen, wenn sie nicht festliegt."""
-    try:
-        return erzeugen(prompt, breite, hoehe, modell, seed, vorlagen), seed
-    except Gefiltert:
-        if not neue_nummer:
-            raise
-        seed = seed % 999999 + 1
-        return erzeugen(prompt, breite, hoehe, modell, seed, vorlagen), seed
+    """Der Inhaltsfilter schlägt je nach Nummer auch bei harmlosen Bildern an: dann mit anderer Nummer wiederholen,
+    sofern die Nummer nicht festliegt."""
+    for versuch in range(VERSUCHE if neue_nummer else 1):
+        try:
+            return erzeugen(prompt, breite, hoehe, modell, seed, vorlagen), seed
+        except Gefiltert:
+            if not neue_nummer:
+                raise Gefiltert("Der Inhaltsfilter hat bei dieser Nummer angeschlagen. Haken bei „Nummer behalten“ "
+                                "entfernen und nochmal erzeugen.") from None
+            if versuch == VERSUCHE - 1:
+                raise
+            seed = random.randint(1, 999999)
 
 
 def vorlage_laden(pfad: Path) -> str:
@@ -140,7 +148,7 @@ def erzeugen(prompt: str, breite: int, hoehe: int, modell: str, seed: int, vorla
     if "bild" not in daten:
         grund = str(daten.get("fehler", r.status_code))
         if "flagged" in grund:
-            raise Gefiltert("Der Inhaltsfilter hat angeschlagen. Nochmal drücken oder die Idee anders formulieren.")
+            raise Gefiltert("Der Inhaltsfilter hat mehrfach angeschlagen. Nochmal drücken oder die Idee anders formulieren.")
         raise Fehler(f"Kein Bild erhalten: {grund}")
     return base64.b64decode(daten["bild"])
 
