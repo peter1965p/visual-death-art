@@ -103,6 +103,8 @@ class Fenster(QWidget):
         self.idee.setMinimumHeight(90)
         s.addWidget(self.idee)
         self.k_besser = knopf("✨ Befehl verbessern", self.verbessern, "zweit")
+        self.tux = QCheckBox("🐧 Echter Tux (Linux-Maskottchen als Vorlage)")
+        s.addWidget(self.tux)
         abschnitt("STIL · FORMAT · QUALITÄT")
         self.stil = auswahl(dienst.STILE)
         self.format = auswahl(dienst.FORMATE)
@@ -194,15 +196,19 @@ class Fenster(QWidget):
             return self.status.setText("Erst eine Idee eintippen." if not idee else "Es läuft schon ein Bild.")
         if not self.fest.isChecked():
             self.seed.setValue(random.randint(1, 999999))
-        prompt = dienst.befehl(idee, self.stil.currentText())
+        tux, mit_vorlage = self.tux.isChecked(), self.vorlage is not None
+        prompt = dienst.befehl(idee, self.stil.currentText(), tux, mit_vorlage)
+        fest = self.fest.isChecked()
         breite, hoehe = dienst.FORMATE[self.format.currentText()]
         modell, seed, vorlage = dienst.MODELLE[self.modell.currentText()], self.seed.value(), self.vorlage
         angaben = {"idee": idee, "stil": self.stil.currentText(), "format": self.format.currentText(),
-                   "modell": self.modell.currentText(), "seed": seed}
+                   "modell": self.modell.currentText(), "seed": seed, "tux": tux}
 
         def arbeit():
-            vorlagen = [dienst.vorlage_laden(vorlage)] if vorlage else []
-            return dienst.speichern(dienst.erzeugen(prompt, breite, hoehe, modell, seed, vorlagen), angaben, self.ordner)
+            quellen = ([dienst.TUX_BILD] if tux else []) + ([vorlage] if vorlage else [])
+            vorlagen = [dienst.vorlage_laden(q) for q in quellen]
+            bild, nummer = dienst.erzeugen_hartnaeckig(prompt, breite, hoehe, modell, seed, vorlagen, not fest)
+            return dienst.speichern(bild, {**angaben, "seed": nummer}, self.ordner)
 
         def fertig(pfad):
             self.galerie_laden(pfad)
@@ -234,6 +240,7 @@ class Fenster(QWidget):
                                      (self.banner_stil, "banner_stil")):
                 feld.setCurrentText(a.get(schluessel, feld.currentText()))
             self.seed.setValue(a.get("seed", 0))
+            self.tux.setChecked(a.get("tux", False))
             self.titel.setText(a.get("titel", ""))
             self.unter.setText(a.get("unter", ""))
             self.unten.setChecked(a.get("unten", False))

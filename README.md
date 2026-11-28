@@ -39,6 +39,7 @@ Braucht Python 3.12 oder neuer und einen eigenen Cloudflare-Zugang (kostenloses 
 
 - Bilder: FLUX.2 klein auf Cloudflare Workers AI (eigener Worker in `worker/`, nur mit Token)
 - Befehl verbessern: Claude Code (Abo), sonst Ollama (`gemma3:4b`)
+- **Echter Tux:** Schalter an, und das Linux-Maskottchen dient als Vorlage (Tux von Larry Ewing, lewing@isc.tamu.edu, erstellt mit The GIMP)
 - Banner wird lokal gezeichnet, die Schrift stimmt also immer
 - Galerie: `~/Bilder/VisualDeathArt` (Originalbild + Angaben als JSON)
 

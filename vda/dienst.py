@@ -37,6 +37,10 @@ class Fehler(Exception):
     pass
 
 
+class Gefiltert(Fehler):
+    pass
+
+
 def adresse() -> str:
     """Adresse des eigenen Workers: Umgebungsvariable VDA_ADRESSE, sonst die Einstellungsdatei."""
     wert = os.environ.get("VDA_ADRESSE", "")
@@ -48,8 +52,26 @@ def adresse() -> str:
     return wert
 
 
-def befehl(idee: str, stil: str) -> str:
-    teile = [idee.strip().rstrip("."), STILE.get(stil, "")]
+TUX_BILD = Path(__file__).parent / "vorlagen" / "tux.png"
+TUX_TEXT = (
+    "The main character is exactly the cartoon mascot shown in image 0: Tux, the Linux penguin. Keep its shape and face "
+    "from image 0: chubby egg-shaped black body, huge white belly, two big oval white eyes close together with black "
+    "pupils, wide flat rounded orange-yellow bill, big flat yellow webbed feet, smooth cartoon surfaces, "
+    "no realistic feathers, no pointed beak"
+)
+VORLAGE_TEXT = "Keep the main character from image {} exactly as shown: same shape, face, colors and proportions"
+
+
+def befehl(idee: str, stil: str, tux: bool = False, vorlage: bool = False) -> str:
+    """Der Generator sieht von Vorlagen nur die Pixel – hier steht, was er damit tun soll. Tux ist immer Bild 0."""
+    anweisung = []
+    if tux:
+        anweisung.append(TUX_TEXT)
+        if vorlage:
+            anweisung.append("Use image 1 as additional reference for the scene and outfit")
+    elif vorlage:
+        anweisung.append(VORLAGE_TEXT.format(0))
+    teile = [*anweisung, idee.strip().rstrip("."), STILE.get(stil, "")]
     return ". ".join(t for t in teile if t)
 
 
@@ -70,6 +92,17 @@ def verbessern(idee: str) -> tuple[str, str]:
         return r.json()["response"].strip().strip('"'), "Ollama"
     except (httpx.HTTPError, KeyError) as e:
         raise Fehler(f"Weder Claude Code noch Ollama haben geantwortet ({type(e).__name__}).") from e
+
+
+def erzeugen_hartnaeckig(prompt, breite, hoehe, modell, seed, vorlagen, neue_nummer: bool) -> tuple[bytes, int]:
+    """Der Filter schlägt manchmal zufällig an: einmal mit anderer Nummer wiederholen, wenn sie nicht festliegt."""
+    try:
+        return erzeugen(prompt, breite, hoehe, modell, seed, vorlagen), seed
+    except Gefiltert:
+        if not neue_nummer:
+            raise
+        seed = seed % 999999 + 1
+        return erzeugen(prompt, breite, hoehe, modell, seed, vorlagen), seed
 
 
 def vorlage_laden(pfad: Path) -> str:
@@ -101,7 +134,10 @@ def erzeugen(prompt: str, breite: int, hoehe: int, modell: str, seed: int, vorla
     except (httpx.HTTPError, ValueError) as e:
         raise Fehler(f"Der Bild-Dienst ist nicht erreichbar ({type(e).__name__}).") from e
     if "bild" not in daten:
-        raise Fehler(f"Kein Bild erhalten: {daten.get('fehler', r.status_code)}")
+        grund = str(daten.get("fehler", r.status_code))
+        if "flagged" in grund:
+            raise Gefiltert("Der Inhaltsfilter hat angeschlagen. Nochmal drücken oder die Idee anders formulieren.")
+        raise Fehler(f"Kein Bild erhalten: {grund}")
     return base64.b64decode(daten["bild"])
 
 

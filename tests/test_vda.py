@@ -19,6 +19,13 @@ def test_befehl_haengt_stil_an():
     assert dienst.befehl("Tux malt", "Ohne Stil") == "Tux malt"
 
 
+def test_tux_und_vorlage_bekommen_eine_anweisung(qapp):
+    assert "image 0: Tux" in dienst.befehl("tanzt", "Ohne Stil", tux=True)
+    assert "image 1" in dienst.befehl("tanzt", "Ohne Stil", tux=True, vorlage=True)
+    assert "image 0 exactly" in dienst.befehl("tanzt", "Ohne Stil", vorlage=True)
+    assert dienst.vorlage_laden(dienst.TUX_BILD)
+
+
 def test_banner(qapp):
     for stil in banner.STILE:
         assert banner.zeichnen(bild(), "THE CHOICE", "Choose wisely", stil) != banner.zeichnen(bild(), "", "", stil)
