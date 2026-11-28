@@ -34,7 +34,7 @@ tar xzf VisualDeathArt-Linux.tar.gz
 cd VisualDeathArt && ./install.sh
 ```
 
-Braucht Python 3.12 oder neuer und einen eigenen Cloudflare-Zugang (kostenloses Tageskontingent), siehe [Einrichten des Workers](#einrichten-des-workers).
+Braucht Python 3.12 oder neuer und einen eigenen Cloudflare-Zugang (kostenloses Tageskontingent), siehe [Einrichten des Workers](#einrichtung).
 
 
 - Bilder: FLUX.2 klein auf Cloudflare Workers AI (eigener Worker in `worker/`, nur mit Token)
@@ -50,16 +50,23 @@ python3 -m venv venv && venv/bin/pip install -r requirements.txt
 venv/bin/python -m vda
 ```
 
-## Einrichten des Workers
+## Einrichtung
 
-Jeder nutzt seinen eigenen Cloudflare-Zugang. Denselben, selbst gewählten Token (lang und zufällig) an beiden Stellen eingeben:
+Beim ersten Start prüft die App den Rechner und führt durch die Einrichtung (später: **⚙ Einstellungen**).
 
-```bash
-cd worker && npx wrangler deploy && npx wrangler secret put BILD_TOKEN
-mkdir -p ~/.config/visual-death-art
-echo https://visualdeathart.DEIN-KONTO.workers.dev/v1/bild > ~/.config/visual-death-art/adresse
-secret-tool store --label="Visual Death Art" service visualdeathart username bild-token
-```
+- **Cloudflare** (empfohlen ohne starke Grafikkarte): Konto anlegen, in der App „Bei Cloudflare anmelden“ und
+  „Dienst einrichten“. Die App lädt den Worker in **dein** Konto, erzeugt das Token und speichert es im Schlüsselbund.
+  Braucht Node.js (`sudo pacman -S nodejs npm`).
+- **Auf diesem Rechner** (experimentell, ab etwa 8 GB Grafikspeicher): nutzt einen laufenden AUTOMATIC1111- oder
+  Forge-Server (`--api`). Den installierst du selbst.
+
+Von Hand geht es auch: `cd worker && npx wrangler deploy && npx wrangler secret put BILD_TOKEN`, Adresse und Token
+in den Einstellungen eintragen.
+
+## Updates
+
+Die App prüft beim Start die GitHub-Releases und aktualisiert sich auf Knopfdruck (Prüfsumme wird verglichen).
+Von Version 0.2.0 oder älter einmalig neu herunterladen und `./install.sh` ausführen.
 
 Tests: `venv/bin/python -m pytest`
 

@@ -19,4 +19,4 @@ Icon=$ORT/vda/icon.png
 Categories=Graphics;
 StartupWMClass=visual-death-art
 ENDE
-echo "Fertig. Visual Death Art steht im Startmenü. Worker einrichten: siehe README."
+echo "Fertig. Visual Death Art steht im Startmenü. Beim ersten Start hilft dir der Einrichtungs-Assistent."

@@ -122,6 +122,10 @@ def vorlage_laden(pfad: Path) -> str:
 
 
 def erzeugen(prompt: str, breite: int, hoehe: int, modell: str, seed: int, vorlagen: list[str]) -> bytes:
+    from . import einstellungen
+
+    if einstellungen.laden()["modus"] == "lokal":
+        return einstellungen.lokal_erzeugen(prompt, breite, hoehe, seed, vorlagen)
     token = keyring.get_password("visualdeathart", "bild-token")
     if not token:
         raise Fehler("Im Schlüsselbund fehlt das Token (visualdeathart / bild-token).")

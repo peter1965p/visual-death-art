@@ -3,13 +3,14 @@
 import random
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QListView, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QSpinBox,
+                               QListView, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
+                               QSpinBox,
                                QVBoxLayout, QWidget)
 
-from . import banner, dienst
+from . import __version__, banner, dienst, einstellungen, update
 
 STIL_QSS = """
 QWidget { background: #1a1c22; color: #e7e8ec; font-size: 13px; }
@@ -71,7 +72,7 @@ class Leinwand(QLabel):
 
 
 class Fenster(QWidget):
-    def __init__(self, ordner: Path = dienst.GALERIE):
+    def __init__(self, ordner: Path = dienst.GALERIE, start_pruefungen: bool = False):
         super().__init__()
         self.ordner, self.pfad, self.vorlage, self._laeuft = ordner, None, None, []
         self.setWindowTitle("Visual Death Art")
@@ -132,6 +133,13 @@ class Fenster(QWidget):
         s.addStretch()
         self.k_los = knopf("Bild erzeugen  (Strg+Enter)", self.erzeugen, "primaer")
         QShortcut(QKeySequence("Ctrl+Return"), self, self.erzeugen)
+        self.neue_version = None
+        self.k_update = knopf("", self.aktualisieren, "zweit")
+        self.k_update.hide()
+        zeile = QHBoxLayout()
+        knopf("⚙ Einstellungen", self.einrichten, ziel=zeile)
+        self.k_pruefen = knopf(f"⟳ Version {__version__}", lambda: self.update_pruefen(laut=True), ziel=zeile)
+        s.addLayout(zeile)
 
         rechts = QVBoxLayout()
         self.leinwand = Leinwand()
@@ -160,6 +168,49 @@ class Fenster(QWidget):
         alles.addWidget(seite)
         alles.addLayout(rechts, 1)
         self.galerie_laden()
+        if start_pruefungen:
+            QTimer.singleShot(300, lambda: einstellungen.eingerichtet() or self.einrichten())
+            QTimer.singleShot(1500, self.update_pruefen)
+
+    # ---- Einstellungen und Selbst-Update
+    def einrichten(self):
+        from .einrichten import Einrichtung
+
+        if Einrichtung(self).exec():
+            self.status.setText("Einstellungen gespeichert.")
+
+    def update_pruefen(self, laut: bool = False):
+        def fertig(angaben):
+            self.neue_version = angaben
+            if angaben:
+                self.k_update.setText(f"⬆ Auf {angaben['version']} aktualisieren")
+                self.k_update.show()
+                self.status.setText(f"Neue Version {angaben['version']} verfügbar.")
+            elif laut:
+                self.status.setText(f"Version {__version__} ist aktuell.")
+
+        a = _Aufgabe(update.pruefen)
+        self._laeuft.append(a.signale)
+
+        def ende(aktion, wert):
+            self._laeuft.remove(a.signale)
+            aktion(wert)
+
+        a.signale.fertig.connect(lambda w: ende(fertig, w))
+        a.signale.fehler.connect(lambda t: ende(lambda x: laut and self.status.setText(f"⚠ Prüfung nicht möglich: {x}"), t))
+        QThreadPool.globalInstance().start(a)
+
+    def aktualisieren(self):
+        angaben = self.neue_version
+        if not angaben:
+            return
+        if update.entwicklerstand():
+            return self.status.setText("Entwicklerstand (Git): bitte mit „git pull“ aktualisieren.")
+        if QMessageBox.question(self, "Aktualisieren", f"Version {angaben['version']} laden und installieren?\n\n"
+                                f"{angaben['notizen'][:600]}\n\nDie App startet danach neu.") != QMessageBox.StandardButton.Yes:
+            return
+        self._starten(lambda: update.aktualisieren(angaben), lambda _: update.neu_starten(), self.k_update,
+                      "Update wird geladen und geprüft …")
 
     # ---- Hintergrundarbeit
     def _starten(self, arbeit, fertig, knopf, meldung):

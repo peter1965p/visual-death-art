@@ -12,7 +12,7 @@ def main() -> int:
     app.setApplicationName("Visual Death Art")
     app.setDesktopFileName("visual-death-art")
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "icon.png")))
-    fenster = Fenster()
+    fenster = Fenster(start_pruefungen=True)
     fenster.show()
     return app.exec()
 
